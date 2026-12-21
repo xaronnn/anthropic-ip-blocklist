@@ -1,0 +1,25 @@
+name: Refresh inventory
+on:
+  schedule:
+    - cron: '23 5 * * 1'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 refresh.py
+      - run: python3 build.py --check && python3 -m unittest discover -s tests
+      - run: sudo apt-get update -qq && sudo apt-get install -y nginx apache2 haproxy nftables caddy
+      - run: bash tests/servers.sh
+      - name: Publish only when policy changes
+        run: |
+          git diff --quiet -- all crawlers && exit 0
+          git config user.name github-actions[bot]
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add data all crawlers
+          git commit -m "Refresh Anthropic source networks"
+          git push
