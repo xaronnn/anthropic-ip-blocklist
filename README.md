@@ -1,8 +1,130 @@
-# Anthropic IP Blocklist
+# Anthropic IP Blocklist · Block ClaudeBot by IP and User-Agent
 
-[![Validate](https://github.com/xaronnn/anthropic-ip-blocklist/actions/workflows/test.yml/badge.svg)](https://github.com/xaronnn/anthropic-ip-blocklist/actions/workflows/test.yml)
+[![Server and CLI tests](https://github.com/xaronnn/anthropic-ip-blocklist/actions/workflows/test.yml/badge.svg)](https://github.com/xaronnn/anthropic-ip-blocklist/actions/workflows/test.yml)
+[![Network refresh](https://github.com/xaronnn/anthropic-ip-blocklist/actions/workflows/refresh.yml/badge.svg)](https://github.com/xaronnn/anthropic-ip-blocklist/actions/workflows/refresh.yml)
 
-Block ClaudeBot, Claude-SearchBot, Claude-User and Claude-Agent by User-Agent or known Anthropic IP ranges at your CDN, web server or Linux host. Choose a policy, then copy one file. The server snippets have no runtime dependencies.
+Control how Claude crawlers, search bots and hosted browsers reach your website. Run the **Cloudflare WAF setup wizard**, install a web server snippet or download the IPv4 and IPv6 CIDR lists.
+
+[Cloudflare setup](#cloudflare-waf) · [Web servers](#web-servers) · [Choose a policy](#choose-a-policy) · [nftables](#linux-nftables) · [Troubleshooting](#troubleshooting)
+
+| Where do you want to filter traffic? | Start here |
+| --- | --- |
+| Cloudflare proxies my website | [Guided setup](#cloudflare-waf) or [paste a rule](#manual-cloudflare-rule) |
+| I manage the origin server | [NGINX, Apache, Caddy and HAProxy](#web-servers) |
+| I need a plain IP blocklist | [Crawler IPs](crawlers/ips.txt) · [All known networks](all/ips.txt) |
+| I manage a Linux firewall | [nftables rules and rollback](#linux-nftables) |
+
+> [!TIP]
+> For a public site, start with **crawler IPs + three robot names**. This blocks ClaudeBot, Claude-SearchBot and Claude-User even when they use an unlisted IP. It can also prevent your pages from appearing in Claude search results.
+
+## Cloudflare WAF
+
+### 1. Get a credential
+
+Open [Cloudflare API Tokens](https://dash.cloudflare.com/profile/api-tokens) and follow the [custom token guide](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/). Give the token **Zone → Zone → Read** and **Zone → WAF → Edit**. Limit zone resources to the site you want to manage. Copy the token when Cloudflare displays it.
+
+Already have a Global API Key? Choose option 2 at the credential prompt and enter your Cloudflare email. A scoped token limits access to the selected site.
+
+### 2. Start the wizard
+
+Install [Python 3.10+](https://www.python.org/downloads/) and Git. No pip packages are required.
+
+```sh
+git clone https://github.com/xaronnn/anthropic-ip-blocklist.git
+cd anthropic-ip-blocklist
+./cloudflare.sh
+```
+
+On Windows, use Git Bash or run `py -3 cloudflare_waf.py` from PowerShell inside the project folder. If you downloaded a ZIP, extract it first and run `sh cloudflare.sh` on Linux or macOS.
+
+### 3. Preview and confirm
+
+No configuration file is required. A first run looks like this.
+
+```text
+Zone domain (example.com): example.com
+Zone: example.com (all proxied hostnames)
+What should be blocked?
+  1. Crawler IPs + three robot names (recommended for websites)
+  2. All listed IPs + four names (may interrupt integrations)
+  3. Four User-Agent names only
+  4. Crawler IPs only
+  5. All listed IPs only
+Choose [1]: 1
+Which Cloudflare credential do you have?
+  1. API Token (recommended)
+  2. Global API Key + email
+Choose [1]: 1
+Cloudflare API Token (hidden, paste and press Enter):
+```
+
+Use the zone name shown in Cloudflare, such as `example.com`. Paste the secret once and press Enter. The terminal stays blank while you type. The wizard displays the proposed expression, then asks for confirmation. **Enter cancels. Type `y` to deploy.** An identical rule returns `Unchanged`.
+
+> [!IMPORTANT]
+> The Block rule covers **all proxied hostnames in the selected zone**. The script manages one rule with reference `anthropic_ip_blocklist_v1` through the [Cloudflare Rulesets API](https://developers.cloudflare.com/waf/custom-rules/create-api/). Applying another policy replaces its expression and enables the rule. Other rules stay in place.
+
+### Save settings locally with .env
+
+For repeated use, copy [`.env.example`](.env.example) to `.env` beside `cloudflare.sh`. Skip this step if you already have a file.
+
+```sh
+cp -n .env.example .env
+chmod 600 .env
+```
+
+Open `.env` in a text editor. Choose one method and replace the sample values.
+
+**Option A · Scoped API token**
+
+```dotenv
+CF_DOMAIN=example.com
+CF_API_TOKEN=replace_with_your_token
+```
+
+**Option B · Global API Key**
+
+```dotenv
+CF_DOMAIN=example.com
+CF_API_EMAIL=admin@example.com
+CF_API_KEY=replace_with_your_key
+```
+
+Leave a secret blank to enter it at the terminal each time. The wizard never writes secrets to disk. The file stores plain text and Git ignores it. Keep it outside public web directories and never share it in logs, screenshots or issues.
+
+- A command-line domain overrides `CF_DOMAIN`. Exported environment variables override the same keys in the file.
+- A token takes priority if both methods are configured. Use `--email admin@example.com` to select Global API Key authentication explicitly.
+- Use one assignment per line. Quotes and full-line comments are supported. Shell commands and variable expansion are disabled.
+
+### Repeatable commands
+
+With saved settings, use explicit flags to skip the wizard. Commands without `--apply` or `--remove` only preview the policy.
+
+```sh
+./cloudflare.sh --preview --match both              # inspect the recommended rule
+./cloudflare.sh --match both --apply                # crawler IPs or three names
+./cloudflare.sh --match both --profile all --apply  # all IPs or four names
+./cloudflare.sh --match ua --apply                  # four names only
+./cloudflare.sh --match ip --apply                  # crawler IPs only
+./cloudflare.sh --remove                            # delete the managed rule
+```
+
+For compatibility, explicit commands default to `--profile crawlers --match ip`. The guided menu recommends combined filtering. For unattended jobs, supply the domain and credentials in advance. Missing values stop the command when there is no interactive terminal.
+
+### Manual Cloudflare rule
+
+Choose [crawler IPs + three names](crawlers/combined/cloudflare.txt), [all IPs + four names](all/combined/cloudflare.txt), [headers only](user-agents/cloudflare.txt), [crawler IPs](crawlers/cloudflare.txt) or [all IPs](all/cloudflare.txt). Paste the expression into a WAF custom rule, select **Block** and deploy. Manually created rules are separate from the wizard's rule.
+
+### Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| No characters appear when pasting | Hidden input is active. Press Enter once. |
+| No accessible zone | Copy the zone name from the dashboard and check the token's resource scope. |
+| HTTP 401 or 403 during setup | Check token permissions. A Global API Key also needs the account email. |
+| A request still succeeds | Check proxy status, earlier Skip rules and the [HTTP test](#verify-an-installed-policy). |
+| A legitimate integration stops working | Switch from `all` to the crawler policy or remove the managed rule. |
+
+## Choose a policy
 
 | Policy | Plain CIDRs | Included sources |
 | --- | --- | --- |
@@ -28,39 +150,9 @@ Choose **one directory** per deployment. Existing IP-only files and commands kee
 | `Claude-User` | Fetches requested by a user |
 | `Claude-Agent` | Hosted browser sessions, including an identifier inside a browser string |
 
-Sources: [Anthropic robots](https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler) and [hosted browser identification](https://support.claude.com/en/articles/18234133-how-do-anthropic-hosted-browsers-identify-themselves-when-they-browse-the-web-on-a-user-s-behalf).
+See [Anthropic robots](https://support.claude.com/en/articles/8896518-does-anthropic-crawl-data-from-the-web-and-how-can-site-owners-block-the-crawler) and [hosted browser identification](https://support.claude.com/en/articles/18234133-how-do-anthropic-hosted-browsers-identify-themselves-when-they-browse-the-web-on-a-user-s-behalf).
 
 Matching is a case-insensitive substring search. Version numbers and surrounding browser text are allowed. A client named `MyClaudeBotTest` also matches. A generic `Claude` string or missing header alone passes this check. Headers are easy to change. Even the combined policy can miss clients using unlisted addresses and different names. IP overlap can also block hosted browsers under the crawler policy.
-
-## Cloudflare WAF
-
-For a manual rule, paste [crawlers/cloudflare.txt](crawlers/cloudflare.txt) or [all/cloudflare.txt](all/cloudflare.txt) into the custom rule expression editor and select **Block**.
-
-For the CLI, clone the repository and use a POSIX shell with Python 3.10+. Create a zone-scoped token with Zone Read and Zone WAF Edit. Enter it at the hidden prompt or supply it through `CF_API_TOKEN`.
-
-```sh
-git clone https://github.com/xaronnn/anthropic-ip-blocklist.git
-cd anthropic-ip-blocklist
-
-./cloudflare.sh example.com                  # preview
-./cloudflare.sh example.com --apply          # block crawler IPs
-./cloudflare.sh example.com --profile all --apply
-./cloudflare.sh example.com --remove
-```
-
-### Enable User-Agent checks
-
-```sh
-./cloudflare.sh example.com --match both                         # preview crawler IPs + three robots
-./cloudflare.sh example.com --match both --apply                 # deploy that policy
-./cloudflare.sh example.com --match both --profile all --apply   # full networks + four names
-./cloudflare.sh example.com --match ua --apply                   # four names only
-./cloudflare.sh example.com --match ip --profile all --apply     # restore full IP-only filtering
-```
-
-The default is `--match ip`. In `ua` mode the profile is ignored. Each command with `--apply` replaces the managed policy. For manual deployment select [crawler combined](crawlers/combined/cloudflare.txt), [full combined](all/combined/cloudflare.txt) or [header only](user-agents/cloudflare.txt). The expressions use `lower(http.user_agent) contains` without regex.
-
-Use the zone name. **All proxied hostnames in that zone are in scope.** The script uses [Cloudflare's custom rules API](https://developers.cloudflare.com/waf/custom-rules/create-api/) and manages one rule with reference `anthropic_ip_blocklist_v1`. Applying a different profile replaces that rule's expression. Reapplying enables it again. Check earlier Skip rules and available rule slots. For a Global API Key, add `--email admin@example.com` and enter the key at the prompt or set `CF_API_KEY`.
 
 ## Web servers
 
