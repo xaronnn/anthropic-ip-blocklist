@@ -1,0 +1,4 @@
+ClaudeBot
+Claude-SearchBot
+Claude-User
+Claude-Agent

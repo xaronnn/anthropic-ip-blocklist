@@ -1,0 +1,2 @@
+@anthropicUA header_regexp User-Agent (?i)(ClaudeBot|Claude-SearchBot|Claude-User|Claude-Agent)
+respond @anthropicUA 403

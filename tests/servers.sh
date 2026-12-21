@@ -2,7 +2,7 @@
 set -euo pipefail
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-for mode in crawlers all; do
+for mode in crawlers all user-agents crawlers/combined all/combined; do
   dir="$PWD/$mode"
   printf 'events {} http { server { listen 8080; include %s/nginx.conf; } }\n' "$dir" > "$tmp/nginx.conf"
   sudo nginx -t -c "$tmp/nginx.conf"
@@ -13,5 +13,6 @@ for mode in crawlers all; do
   printf 'defaults\n mode http\n timeout connect 5s\n timeout client 5s\n timeout server 5s\nfrontend web\n bind :8080\n' > "$tmp/proxy.cfg"
   cat "$dir/haproxy.cfg" >> "$tmp/proxy.cfg"
   haproxy -c -f "$tmp/proxy.cfg"
-  sudo nft --check -f "$dir/anthropic.nft"
+  if [[ -f "$dir/anthropic.nft" ]]; then sudo nft --check -f "$dir/anthropic.nft"; fi
 done
+bash tests/http.sh

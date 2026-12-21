@@ -1,0 +1,1 @@
+(lower(http.user_agent) contains "claudebot" or lower(http.user_agent) contains "claude-searchbot" or lower(http.user_agent) contains "claude-user" or lower(http.user_agent) contains "claude-agent")

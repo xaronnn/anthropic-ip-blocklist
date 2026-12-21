@@ -60,10 +60,38 @@ def exports(name, nets):
     }
 
 
+def http_rules(tokens, base=None):
+    base = base or {}
+    pattern = "|".join(tokens)
+    cloud = " or ".join(f'lower(http.user_agent) contains "{t.lower()}"' for t in tokens)
+    if base:
+        cloud = base["cloudflare.txt"] + " or " + cloud
+    if len(cloud) + 2 > 4096:
+        raise ValueError("Combined Cloudflare expression too long")
+    apache = base.get("apache.conf", "<RequireAll>\n    Require all granted\n</RequireAll>")
+    return {
+        "nginx.conf": (f'if ($http_user_agent ~* "({pattern})") {{ return 403; }}\n'
+                       + base.get("nginx.conf", "")).strip(),
+        "apache.conf": apache.replace("</RequireAll>",
+            f'    Require expr "%{{HTTP_USER_AGENT}} !~ m#({pattern})#i"\n</RequireAll>'),
+        "Caddyfile": (f"@anthropicUA header_regexp User-Agent (?i)({pattern})\n"
+                      "respond @anthropicUA 403\n" + base.get("Caddyfile", "")).strip(),
+        "haproxy.cfg": (f"acl anthropic_ua req.hdr(user-agent) -m sub -i {' '.join(tokens)}\n"
+                        "http-request deny if anthropic_ua\n" + base.get("haproxy.cfg", "")).strip(),
+        "cloudflare.txt": f"({cloud})",
+    }
+
+
 def build(check=False):
-    output = {}
+    agents = ["ClaudeBot", "Claude-SearchBot", "Claude-User", "Claude-Agent"]
+    output = {ROOT / "user-agents" / "tokens.txt": ("\n".join(agents) + "\n").encode()}
+    for file, body in http_rules(agents).items():
+        output[ROOT / "user-agents" / file] = (body + "\n").encode()
     for name, nets in profiles(json.loads(SOURCE.read_text())).items():
-        for file, body in exports(name, nets).items():
+        base = exports(name, nets)
+        for file, body in http_rules(agents if name == "all" else agents[:3], base).items():
+            output[ROOT / name / "combined" / file] = (body + "\n").encode()
+        for file, body in base.items():
             output[ROOT / name / file] = (body + "\n").encode()
     output[ROOT / "data/ips.txt"] = output[ROOT / "all/ips.txt"]
     for path, content in output.items():
