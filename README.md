@@ -3,6 +3,8 @@
 [![Server and CLI tests](https://github.com/xaronnn/anthropic-ip-blocklist/actions/workflows/test.yml/badge.svg)](https://github.com/xaronnn/anthropic-ip-blocklist/actions/workflows/test.yml)
 [![Network refresh](https://github.com/xaronnn/anthropic-ip-blocklist/actions/workflows/refresh.yml/badge.svg)](https://github.com/xaronnn/anthropic-ip-blocklist/actions/workflows/refresh.yml)
 
+> **Also blocking GPTBot and OAI-SearchBot?** See [OpenAI IP Blocklist](https://github.com/xaronnn/openai-ip-blocklist) for the same Cloudflare and web server setup.
+
 Control how Claude crawlers, search bots and hosted browsers reach your website. Run the **Cloudflare WAF setup wizard**, install a web server snippet or download the IPv4 and IPv6 CIDR lists.
 
 [Cloudflare setup](#cloudflare-waf) · [Web servers](#web-servers) · [Choose a policy](#choose-a-policy) · [nftables](#linux-nftables) · [Troubleshooting](#troubleshooting)
