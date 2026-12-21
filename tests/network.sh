@@ -6,18 +6,19 @@ set -euo pipefail
 ip link set lo up
 
 for profile in crawlers all; do
-  mapfile -t sources < <(python3 - "$profile/ips.txt" <<'PY'
+  addresses=$(python3 - "$profile/ips.txt" <<'PY'
 import ipaddress, sys
 nets = [ipaddress.ip_network(line.strip()) for line in open(sys.argv[1])]
 for family in (4, 6):
     group = [n for n in nets if n.version == family]
     if group:
-        print(next(group[0].hosts()))
+        print(next(iter(group[0].hosts())))
         if len(group) > 1:
-            print(next(group[-1].hosts()))
+            print(next(iter(group[-1].hosts())))
 PY
 )
-  [[ ${#sources[@]} -gt 0 ]]
+  [[ -n $addresses ]]
+  mapfile -t sources <<< "$addresses"
   table=anthropic_$profile
   for address in "${sources[@]}"; do
     if [[ $address == *:* ]]; then
