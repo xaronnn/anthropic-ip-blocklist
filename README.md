@@ -167,7 +167,7 @@ Matching is a case-insensitive substring search. Version numbers and surrounding
 
 The snippets below assume a direct client connection. Behind a CDN, filter at the edge or configure trusted proxies and real client IP handling first. Never trust arbitrary forwarded headers. Caddy's `remote_ip` and HAProxy's `src` match the connection peer.
 
-Copy the chosen directory's files to an absolute path readable by the server. Test before reloading. To revert, remove the include or inserted lines, validate and reload.
+Run the commands from the repository root. Examples assume Ubuntu 24.04, systemd and the packaged server paths. Back up existing configuration files before editing them. Install only the snippet for your server. Test before reloading. To revert, remove the include or inserted lines, validate and reload.
 
 ### NGINX
 
@@ -178,11 +178,11 @@ include /etc/nginx/snippets/anthropic.conf;
 ```
 
 ```sh
-sudo install -m 644 crawlers/combined/nginx.conf /etc/nginx/snippets/anthropic.conf
+sudo install -D -m 644 crawlers/combined/nginx.conf /etc/nginx/snippets/anthropic.conf
 sudo nginx -t && sudo systemctl reload nginx
 ```
 
-Locations with their own access rules need their own include. A rewrite-phase `return` can also bypass access checks.
+Keep the User-Agent check in the server block. Locations with their own access directives need the IP deny list repeated before broad allow rules. A location-only include must be in a regular location, outside any existing if block. A rewrite-phase `return` can also bypass access checks.
 
 ### Apache HTTP Server 2.4
 
@@ -194,7 +194,16 @@ For an otherwise public site with `mod_authz_core` and `mod_authz_host`, copy [a
 </Directory>
 ```
 
-Adjust the document root and run `sudo apache2ctl configtest`. The snippet grants public access outside the list. **On protected paths**, keep existing authentication requirements and combine the negative IP and header conditions with them inside a single `RequireAll`.
+Adjust the document root. For a public site, install the file and reload after validation.
+
+```sh
+sudo install -m 644 crawlers/combined/apache.conf /etc/apache2/anthropic.conf
+sudo apache2ctl configtest && sudo systemctl reload apache2
+```
+
+**Do not stack two public Apache snippets in one directory.** When using both projects, keep one `RequireAll` with a single `Require all granted` and both sets of negative IP and header checks. See [Apache authorization merging](https://httpd.apache.org/docs/2.4/mod/mod_authz_core.html#authmerging).
+
+The snippet grants public access outside the list. **On protected paths**, keep existing authentication requirements and combine the negative IP and header conditions with them inside a single `RequireAll`.
 
 ### Caddy 2
 
@@ -207,11 +216,20 @@ example.com {
 }
 ```
 
-Validate with `caddy validate --config /etc/caddy/Caddyfile`.
+Replace the hostname and upstream with your own, then run
+
+```sh
+sudo install -m 644 crawlers/combined/Caddyfile /etc/caddy/anthropic.caddy
+sudo caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile && sudo systemctl reload caddy
+```
 
 ### HAProxy
 
-Insert all lines from [haproxy.cfg](crawlers/combined/haproxy.cfg) into an HTTP frontend before terminal request actions. Run `haproxy -c -f /etc/haproxy/haproxy.cfg`.
+Insert all lines from [haproxy.cfg](crawlers/combined/haproxy.cfg) into an HTTP frontend before terminal request actions. Use the frontend that terminates HTTP or HTTPS. A TCP passthrough frontend cannot inspect User-Agent headers.
+
+```sh
+sudo haproxy -c -f /etc/haproxy/haproxy.cfg && sudo systemctl reload haproxy
+```
 
 ### Verify an installed policy
 
@@ -236,7 +254,11 @@ Host input filtering affects every port and protocol, including replies. Forward
 sudo nft --check -f crawlers/anthropic.nft
 sudo nft -f crawlers/anthropic.nft
 sudo nft list table inet anthropic_crawlers
-# Roll back
+```
+
+To roll back, remove any persistent include first, then run this separately.
+
+```sh
 sudo nft delete table inet anthropic_crawlers
 ```
 
@@ -251,7 +273,7 @@ python3 refresh.py                    # fetch with curl and rebuild
 python3 build.py                      # rebuild offline
 python3 build.py --check              # detect stale files
 python3 -m unittest discover -s tests
-git diff -- data all crawlers
+git diff -- data all crawlers user-agents
 ```
 
 The weekly [refresh job](.github/workflows/refresh.yml) commits only when a policy changes. Review changes and redeploy your chosen files or rerun the Cloudflare command. Updating the repository leaves installed rules untouched.

@@ -13,11 +13,11 @@ cleanup() {
 trap 'cleanup; rm -rf "$tmp"' EXIT
 probe() {
   local code
-  code=$(curl --noproxy '*' --retry 5 --retry-connrefused --max-time 3 -sS -o /dev/null -w '%{http_code}' -A "$1" "http://127.0.0.1:$port/index.html")
-  echo "$mode $port [$1] $code"
+  code=$(curl --interface "${3:-127.0.0.1}" --noproxy '*' --retry 5 --retry-connrefused --max-time 3 -sS -o /dev/null -w '%{http_code}' -A "$1" "http://127.0.0.1:$port/index.html")
+  echo "$mode $port [${3:-127.0.0.1}] [$1] $code"
   [[ "$code" == "$2" ]]
 }
-for mode in user-agents crawlers/combined all/combined; do
+for mode in crawlers all user-agents crawlers/combined all/combined; do
   dir="$PWD/$mode"
   cat > "$tmp/nginx.conf" <<EOF
 pid $tmp/nginx.pid;
@@ -58,6 +58,15 @@ EOF
   haproxy -db -f "$tmp/ha.cfg" & pids+=($!)
   for port in 18081 18082 18083 18084; do
     probe 'Mozilla/5.0' 200
+    case "$mode" in
+      crawlers*) probe 'Mozilla/5.0' 403 "$1" ;;
+      all*) probe 'Mozilla/5.0' 403 "$2" ;;
+      user-agents) probe 'Mozilla/5.0' 200 "$1" ;;
+    esac
+    if [[ "$mode" == crawlers || "$mode" == all ]]; then
+      probe 'ClaudeBot/1.0' 200
+      continue
+    fi
     probe '' 200
     probe 'Claude/1.0' 200
     probe 'Mozilla/5.0 (compatible; cLaUdEbOt/1.0)' 403

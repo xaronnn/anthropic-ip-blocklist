@@ -15,4 +15,4 @@ for mode in crawlers all user-agents crawlers/combined all/combined; do
   haproxy -c -f "$tmp/proxy.cfg"
   if [[ -f "$dir/anthropic.nft" ]]; then sudo nft --check -f "$dir/anthropic.nft"; fi
 done
-bash tests/http.sh
+sudo unshare --net bash tests/network.sh "$(id -un)"

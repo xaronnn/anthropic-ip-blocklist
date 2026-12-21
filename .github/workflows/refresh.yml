@@ -10,10 +10,10 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - run: python3 refresh.py
       - run: python3 build.py --check && python3 -m unittest discover -s tests
-      - run: sudo apt-get update -qq && sudo apt-get install -y nginx apache2 haproxy nftables caddy
+      - run: sudo apt-get update -qq && sudo apt-get install -y nginx apache2 haproxy nftables caddy iproute2 iputils-ping
       - run: bash tests/servers.sh
       - name: Publish only when policy changes
         run: |
