@@ -23,7 +23,12 @@ Control how Claude crawlers, search bots and hosted browsers reach your website.
 
 ### 1. Get a credential
 
-Open [Cloudflare API Tokens](https://dash.cloudflare.com/profile/api-tokens) and follow the [custom token guide](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/). Give the token **Zone → Zone → Read** and **Zone → WAF → Edit**. Limit zone resources to the site you want to manage. Copy the token when Cloudflare displays it.
+Open [Cloudflare API Tokens](https://dash.cloudflare.com/profile/api-tokens) and follow the [custom token guide](https://developers.cloudflare.com/fundamentals/api/get-started/create-token/). Give the token two policies (start from scratch to make custom policy):
+
+- **Zone policy → Zone: Read**
+- **Zone policy → Zone WAF: Edit**
+
+Limit zone resources to the sites you want to manage. Copy the token when Cloudflare displays it.
 
 Already have a Global API Key? Choose option 2 at the credential prompt and enter your Cloudflare email. A scoped token limits access to the selected site.
 
